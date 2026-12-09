@@ -97,8 +97,9 @@ svg#ring{width:min(100%, calc(100vh - 90px));height:auto;max-height:100%;display
 .foot{font-size:12px;color:var(--muted);margin-top:12px}
 /* embed mode: no drawer, compact chrome */
 .embed #tab,.embed #detail,.embed .hint{display:none!important}
-.embed header{min-height:44px;padding:6px 12px}
-.embed #stage{height:calc(100vh - 44px)}
+.embed header{display:none}
+.embed #stage{height:100vh;padding:8px}
+.embed svg#ring{width:min(100%, calc(100vh - 16px))}
 /* tracker widget */
 iframe.trk{width:100%;height:calc(100vh - 190px);border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
 a.btn{text-decoration:none;align-self:center}
