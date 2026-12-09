@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Годовое кольцо</title>
+<style>
+:root{
+  --bg:#f6f5f2; --panel:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#d4d2cc; --soft:#efede8;
+  --done:#2f9e6b; --active:#f2c230; --activebg:#fff3c4; --off:#d64545; --open:#8a8780; --accent:#1d1d1f;
+  --band1:#ebe9e3; --band2:#e2dfd8;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#151517; --panel:#1f1f22; --ink:#ececee; --muted:#9a9aa1; --line:#3a3a40; --soft:#2a2a2f;
+    --done:#4cc38a; --active:#f5c842; --activebg:#4a3f14; --off:#ff6b6b; --open:#8d8b85; --accent:#ececee;
+    --band1:#26262b; --band2:#2e2e34;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#151517; --panel:#1f1f22; --ink:#ececee; --muted:#9a9aa1; --line:#3a3a40; --soft:#2a2a2f;
+  --done:#4cc38a; --active:#f5c842; --activebg:#4a3f14; --off:#ff6b6b; --open:#8d8b85; --accent:#ececee;
+  --band1:#26262b; --band2:#2e2e34;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;min-height:56px;border-bottom:1px solid var(--line);background:var(--panel);position:relative;z-index:3}
+header h1{font-size:16px;margin:0 6px 0 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+header label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+header input{font:inherit;font-size:13px;background:var(--soft);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:3px 6px}
+.spacer{flex:1}
+.btn{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}
+#stage{position:relative;height:calc(100vh - 56px);display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden}
+/* open: drawer takes almost the whole width, the ring slides left so about half of it peeks from the left edge */
+:root{--drawer:max(min(90vw, calc(100vw - 160px)), 320px)}
+svg#ring{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+body.open svg#ring{transform:translateX(calc(-50vw + 6px))}
+#detail{position:fixed;top:56px;right:0;bottom:0;width:var(--drawer);transform:translateX(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1);
+  overflow:auto;z-index:2;border-left:1px solid var(--line);border-radius:0;box-shadow:-12px 0 32px rgba(0,0,0,.25)}
+body.open #detail{transform:none}
+#tab{position:fixed;z-index:3;top:50%;right:var(--drawer);transform:translate(0,-50%);display:none;
+  flex-direction:column;align-items:center;gap:6px;padding:14px 7px;border:1px solid var(--line);border-right:0;
+  border-radius:12px 0 0 12px;background:var(--panel);color:var(--ink);cursor:pointer;font:inherit;font-size:12px;
+  box-shadow:-6px 0 16px rgba(0,0,0,.18)}
+#tab .arr{font-size:20px;line-height:1}
+#tab .lbl{writing-mode:vertical-rl;transform:rotate(180deg);color:var(--muted);letter-spacing:.04em}
+body.open #tab{display:flex}
+#tab:hover{background:var(--soft)}
+.treeBox{height:calc(100vh - 150px)!important;max-height:none!important}
+#close{position:sticky;top:0;float:right;border:0;background:none;color:var(--muted);font-size:24px;cursor:pointer;line-height:1}
+.legend{position:absolute;left:16px;bottom:12px}
+@media (max-width:800px){
+  body.open svg#ring{transform:none}
+  #tab{top:auto;right:50%;bottom:calc(92vh - 1px);transform:translateX(50%);flex-direction:row;border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;padding:6px 14px}
+  #tab .arr{transform:rotate(90deg)}
+  #tab .lbl{writing-mode:horizontal-tb;transform:none}
+  .treeBox{height:calc(92vh - 120px)!important}
+  #detail{top:auto;left:0;width:auto;height:92vh;transform:translateY(100%);border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
+  .legend{position:static}
+  #stage{flex-direction:column;height:auto;min-height:calc(100vh - 56px)}
+}
+.ctext{paint-order:stroke;stroke:var(--panel);stroke-width:6px;stroke-linejoin:round}
+svg#ring{width:min(100%, calc(100vh - 90px));height:auto;max-height:100%;display:block;user-select:none}
+/* hover: a sprint sector lifts outward from the ring center, a quarter marker grows */
+.sprint{cursor:pointer;transform-box:view-box;transform-origin:0 0;transition:transform .22s cubic-bezier(.2,.8,.2,1),filter .22s}
+.sprint:hover{transform:scale(1.045);filter:drop-shadow(0 4px 10px rgba(0,0,0,.25)) brightness(1.06)}
+.qdot{cursor:pointer;transform-box:fill-box;transform-origin:center;transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.qdot:hover{transform:scale(1.18)}
+.hand-dot{transform-box:fill-box;transform-origin:center;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.6);opacity:.7}}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.2);
+  opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s;max-width:260px}
+#tip.on{opacity:1;transform:none}
+#tip b{font-size:14px}
+@media (prefers-reduced-motion: reduce){.sprint,.qdot{transition:none}.hand-dot{animation:none}}
+#detail{background:var(--panel);padding:14px 16px}
+#detail h2{font-size:17px;margin:0 0 2px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:12px}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.lane h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 6px}
+.card{border:1px solid var(--line);border-left:4px solid var(--open);border-radius:9px;padding:7px 9px;margin-bottom:8px;background:var(--panel)}
+.card.done{border-left-color:var(--done)}
+.card.active{background:var(--activebg);border-left-color:var(--active)}
+.card .t{font-size:13px}
+.card .m{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.chip{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--soft);color:var(--muted)}
+.chip.done{color:var(--done)} .chip.active{color:var(--ink);background:var(--active)}
+.empty{color:var(--muted);font-size:13px;padding:10px 0}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 4px 2px}
+.hint{font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.foot{font-size:12px;color:var(--muted);margin-top:12px}
+/* embed mode: no drawer, compact chrome */
+.embed #tab,.embed #detail,.embed .hint{display:none!important}
+.embed header{min-height:44px;padding:6px 12px}
+.embed #stage{height:calc(100vh - 44px)}
+/* tracker widget */
+iframe.trk{width:100%;height:calc(100vh - 190px);border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
+a.btn{text-decoration:none;align-self:center}
+/* quarter panel */
+.qhead{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px}
+.qhead > div:first-child{flex:1;min-width:220px}
+.qhead .sub{margin-bottom:0}
+.qprog{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.qprog .qbar{width:160px;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.qprog .qbar i{display:block;height:100%;background:var(--done);border-radius:3px}
+.qprog.small{margin:2px 0 10px}.qprog.small .qbar{flex:1;width:auto;height:4px}
+.qstrip{display:flex;gap:4px;margin:4px 0 16px}
+.qsp{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:8px;padding:6px 8px;text-align:left;cursor:pointer;
+  font:inherit;display:flex;flex-direction:column;gap:1px;min-width:0}
+.qsp b{font-size:14px}.qsp span,.qsp i{font-size:11px;color:var(--muted);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qsp.past{opacity:.6}.qsp:hover{border-color:var(--muted)}
+.qsp.cur{background:var(--active);border-color:var(--active);opacity:1}.qsp.cur b,.qsp.cur span,.qsp.cur i{color:#1d1d1f}
+.qcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;align-items:start}
+.qcol{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.qcol .eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.qcol h3{font-size:16px;margin:2px 0 0;display:flex;gap:8px;align-items:center}
+.ol{list-style:none;margin:0;padding:0 0 0 14px;border-left:1px solid var(--line)}
+.ol.top{padding:0;border:0}
+.ol li{margin:6px 0}
+.ol .row{position:relative;padding-left:17px;line-height:1.45}
+.ol li.grp > .row{padding-left:0}
+.ol .row .chip{margin-left:5px;white-space:nowrap;display:inline-block}
+.ol .tt{font-size:13px}
+.ol li.grp > .row .tt{font-weight:650;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.ol .dot{position:absolute;left:0;top:4px;width:11px;height:11px;border-radius:50%;border:1.6px solid var(--muted)}
+.ol li.done > .row .dot{background:var(--done);border-color:var(--done)}
+.ol li.done > .row .tt{color:var(--muted)}
+.ol .nt{font-size:12px;color:var(--muted);margin:2px 0 0 17px}
+/* tree */
+.treeBox{position:relative;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);height:560px;max-height:70vh}
+.tw{position:relative}
+.tw svg{position:absolute;left:0;top:0;overflow:visible}
+.tw svg path{fill:none;stroke:var(--line);stroke-width:1.6}
+.node{position:absolute;width:190px;height:62px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--open);
+  border-radius:9px;padding:5px 8px 4px 9px;font-size:12.5px}
+.node.group{border-left-color:var(--muted);font-weight:650}
+.node.done{border-left-color:var(--done)}
+.node .tt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.node .m{display:flex;gap:4px;margin-top:3px;overflow:hidden;white-space:nowrap}
+.node[title]{cursor:help}
+.tog{position:absolute;right:-11px;top:50%;transform:translateY(-50%);width:21px;height:21px;border-radius:50%;
+  border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:11px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1>Годовое кольцо</h1>
+  <div class="seg" id="years"></div>
+  <label>Сегодня <input type="date" id="today"></label>
+  <div class="seg" id="dir"><button data-d="1">По часовой</button><button data-d="-1">Против</button></div>
+  <span class="spacer"></span>
+  <button class="btn" id="theme">Тема</button>
+</header>
+<main id="stage">
+    <svg id="ring" viewBox="-462 -462 924 924" role="img" aria-label="Годовое кольцо"></svg>
+    <div class="legend">
+      <span><i style="background:var(--active)"></i>текущий спринт / в работе</span>
+      <span><i style="background:var(--off)"></i>выходной или праздник</span>
+      <span><i style="background:var(--done)"></i>Done</span>
+      <span class="hint">нажмите на спринт или на Q</span>
+    </div>
+</main>
+<button id="tab" aria-label="Вернуть кольцо"><span class="arr">&rsaquo;</span><span class="lbl">Кольцо</span></button>
+<div id="tip"></div>
+<section id="detail"><button id="close" aria-label="Закрыть">&times;</button><div id="dbody"></div></section>
+
+<script>window.RING_EMBED = true;</script>
+<script>
+// ---------- calendar data ----------
+// Weekday days off and working Saturdays, Russian production calendar.
+// 2026: decree of 24.09.2025 No 1466; 2027: decree of 17.09.2026 No 1187 (Jan 2 -> Nov 5 transfer reported by one source,
+// consistent with the official total of 118 days off).
+const CAL = {
+  2026:{off:["01-01","01-02","01-05","01-06","01-07","01-08","01-09","02-23","03-09","05-01","05-11","06-12","11-04","12-31"], work:[]},
+  2027:{off:["01-01","01-04","01-05","01-06","01-07","01-08","02-22","02-23","03-08","05-03","05-10","06-14","11-04","11-05","12-31"], work:["02-20"]}
+};
+// Sprint rules (confirmed by the user): Q1 always starts on Jan 1; Q2-Q4 start on the Monday nearest to the 1st day;
+// a quarter is split into 2-week sprints starting on Mondays, the last sprint absorbs the leftover week;
+// numbering runs through the year. ASSUMPTION: sprint 1 runs from Jan 1 to the Sunday before the 2nd Monday-grid start.
+const SPRINT_DAYS = 14;
+
+// Tracker widgets shown inside the drawer (dashboard widget -> "copy link for iframe").
+// Per-sprint / per-quarter widgets override the default; keys: "2026-s23", "2026-q4".
+const TRACKER = {
+  default: "",
+  widgets: {}
+};
+const trackerUrl = key => TRACKER.widgets[key] || TRACKER.default || "";
+// Quarter plans are OUR pages (not Tracker boards): key "2026-q4" -> URL of the quarter plan page (e.g. a Wiki subpage).
+const QPAGES = {};
+// Links can also come from the embed URL (?tracker=...&q1=...&s23=...), so a public copy of the page carries no links itself.
+{
+  const qp = new URLSearchParams(location.search);
+  if (qp.get("tracker")) TRACKER.default = qp.get("tracker");
+  for (const [k, v] of qp) {
+    const m = k.match(/^(q[1-4]|s\d{1,2})$/);
+    if (m && /^https:\/\//.test(v)) { const yr = qp.get("year") || "2026"; (k[0] === "q" ? QPAGES : TRACKER.widgets)[`${yr}-${k}`] = v; }
+  }
+}
+const linkFor = key => /-q\d$/.test(key) ? (QPAGES[key] || "") : trackerOpenUrl(trackerUrl(key));
+const trackerOpenUrl = u => u.replace(/[?&]_embedded=1/, "").replace(/[?&]_no_controls=1/, "").replace(/\?$/, "");
+
+// ---------- quarter plans (from the board) ----------
+// s: done | open | group ; next/note are free text
+const PLANS = {};
+
+// ---------- sprint tasks (from the sprint frames on the board) ----------
+// d: date used to place the task into a sprint (deadline or end of range); done: true if marked Done
+const TASKS = [];
+
+// ---------- date helpers ----------
+const D = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const addDays = (d,n) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+n);
+const diff = (a,b) => Math.round((b - a) / 864e5);
+const MON = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
+const fmt = d => `${d.getDate()} ${MON[d.getMonth()]}`;
+const short = d => `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}`;
+function isOff(d){
+  const c = CAL[d.getFullYear()], md = iso(d).slice(5);
+  if (c && c.work.includes(md)) return false;
+  if (c && c.off.includes(md)) return true;
+  return d.getDay() === 0 || d.getDay() === 6;
+}
+function nearestMonday(d){ const wd = (d.getDay() + 6) % 7; return addDays(d, wd <= 3 ? -wd : 7 - wd); }
+function quartersOf(year){
+  const start = i => i === 0 ? new Date(year, 0, 1) : nearestMonday(new Date(year, i*3, 1));
+  const end = i => i === 3 ? new Date(year, 11, 31) : addDays(start(i + 1), -1);
+  return [0,1,2,3].map(i => ({q: i + 1, start: start(i), end: end(i)}));
+}
+function sprintsOf(year){
+  const out = []; let n = 1;
+  quartersOf(year).forEach(Q => {
+    let from = Q.start;
+    if (Q.q === 1 && (from.getDay() + 6) % 7 !== 0){   // Jan 1 is not a Monday: first sprint runs up to the Monday grid
+      const grid = addDays(nearestMonday(from), SPRINT_DAYS);
+      out.push({n: n++, q: 1, start: from, end: addDays(grid, -1)});
+      from = grid;
+    }
+    const k = Math.max(1, Math.floor((diff(from, Q.end) + 1) / SPRINT_DAYS));
+    for (let j = 0; j < k; j++){
+      const st = addDays(from, j * SPRINT_DAYS);
+      out.push({n: n++, q: Q.q, start: st, end: j === k - 1 ? Q.end : addDays(st, SPRINT_DAYS - 1)});
+    }
+  });
+  return out;
+}
+const workdays = (a,b) => { let n = 0; for (let d = a; d <= b; d = addDays(d,1)) if (!isOff(d)) n++; return n; };
+
+// ---------- state ----------
+let year = 2026, today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+let selection = null; // {type:"sprint", n} | {type:"q", q}
+let sView = "tracker"; try { if (localStorage.getItem("sView") === "cards") sView = "cards"; } catch(e) {}
+let qView = "cols"; try { if (localStorage.getItem("qView") === "tree") qView = "tree"; } catch(e) {}
+const params = new URLSearchParams(location.search);
+// Embed mode (?embed=1): the ring lives inside a Tracker/Wiki frame; clicks open Tracker instead of our drawer.
+const EMBED = params.get("embed") === "1" || window.RING_EMBED === true;
+if (EMBED) document.documentElement.classList.add("embed");
+function openTracker(key){
+  const url = linkFor(key);
+  if (!url) return;
+  if (params.get("target") === "top"){ try { window.top.location.href = url; return; } catch(e) {} }
+  window.open(url, "_blank", "noopener");
+}
+if (params.get("today")) today = D(params.get("today"));
+if (CAL[today.getFullYear()]) year = today.getFullYear();
+if (/^q[1-4]$/.test(params.get("sel") || "")) selection = {type:"q", q:+params.get("sel")[1]};
+if (/^s\d+$/.test(params.get("sel") || "")) selection = {type:"sprint", n:+params.get("sel").slice(1)};
+
+const tipEl = document.getElementById("tip");
+function tipOn(node, html){
+  node.addEventListener("mouseenter", () => { tipEl.innerHTML = html; tipEl.classList.add("on"); });
+  node.addEventListener("mousemove", e => {
+    const x = Math.min(e.clientX + 14, innerWidth - tipEl.offsetWidth - 8), y = Math.min(e.clientY + 14, innerHeight - tipEl.offsetHeight - 8);
+    tipEl.style.left = x + "px"; tipEl.style.top = y + "px"; });
+  node.addEventListener("mouseleave", () => tipEl.classList.remove("on"));
+}
+const yearsEl = document.getElementById("years");
+const dirEl = document.getElementById("dir");
+dirEl.querySelectorAll("button").forEach(b => b.onclick = () => {
+  dir = +b.dataset.d; try { localStorage.setItem("ringDir", String(dir)); } catch(e) {} draw(); });
+Object.keys(CAL).forEach(y => { const b = document.createElement("button"); b.textContent = y;
+  b.onclick = () => { year = +y; selection = null; draw(); }; yearsEl.appendChild(b); });
+const todayInput = document.getElementById("today");
+todayInput.value = iso(today);
+todayInput.onchange = () => { if (todayInput.value){ today = D(todayInput.value); selection = null; draw(); } };
+
+// ---------- ring ----------
+const svg = document.getElementById("ring");
+const R_DAY_OUT = 330, R_DAY_IN = 318, R_OFF_IN = 308, R_BAND_OUT = 300, R_BAND_IN = 240, R_LABEL = 350, R_Q = 392;
+let dir = 1; // 1 = clockwise, -1 = counter-clockwise
+try { if (localStorage.getItem("ringDir") === "-1") dir = -1; } catch(e) {}
+if (params.get("dir") === "ccw") dir = -1;
+const pol = (r, a) => [dir * r * Math.sin(a), -r * Math.cos(a)];
+const P = (r, a) => pol(r, a).map(v => v.toFixed(2)).join(",");
+function arc(r1, r2, a0, a1){
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  const sw = dir > 0 ? 1 : 0;
+  return `M${P(r2,a0)} A${r2},${r2} 0 ${large} ${sw} ${P(r2,a1)} L${P(r1,a1)} A${r1},${r1} 0 ${large} ${1-sw} ${P(r1,a0)} Z`;
+}
+const el = (tag, attrs, parent) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+
+function draw(){
+  [...yearsEl.children].forEach(b => b.setAttribute("aria-pressed", +b.textContent === year));
+  svg.innerHTML = "";
+  const y0 = D(`${year}-01-01`), days = diff(y0, D(`${year+1}-01-01`));
+  const ang = d => diff(y0, d) / days * 2 * Math.PI;
+  const inYear = today.getFullYear() === year;
+  const sprints = sprintsOf(year), quarters = quartersOf(year);
+  const cur = sprints.find(s => today >= s.start && today <= s.end) || null;
+  const yEnd = D(`${year}-12-31`);
+  [...dirEl.children].forEach(b => b.setAttribute("aria-pressed", +b.dataset.d === dir));
+  document.body.classList.toggle("open", !!selection);
+
+  // quarter sectors (very light) and month labels
+  for (let m = 0; m < 12; m++){
+    const a = ang(new Date(year, m, 15));
+    const [x,y] = pol(R_BAND_IN - 22, a);
+    el("text", {x, y, "text-anchor":"middle", "dominant-baseline":"middle", "font-size":13, fill:"var(--muted)"}).textContent = MON[m];
+  }
+  // sprint band (pre-year part of the last sprint is clipped to the year)
+  sprints.forEach((s, i) => {
+    const a0 = ang(s.start < y0 ? y0 : s.start), a1 = ang(addDays(s.end > yEnd ? yEnd : s.end, 1));
+    const g = el("g", {class:"sprint", "data-key":`${year}-s${s.n}`});
+    const isCur = cur && cur.n === s.n, isSel = !!selection && selection.type === "sprint" && selection.n === s.n;
+    el("path", {d: arc(R_BAND_IN, R_BAND_OUT, a0, a1), fill: isCur ? "var(--active)" : (i % 2 ? "var(--band2)" : "var(--band1)"),
+      stroke: isSel ? "var(--accent)" : "none", "stroke-width": isSel ? 3 : 0}, g);
+    const [x,y] = pol((R_BAND_IN + R_BAND_OUT) / 2, (a0 + a1) / 2);
+    el("text", {x, y, "text-anchor":"middle", "dominant-baseline":"middle", "font-size":15, "font-weight":isCur ? 700 : 500,
+      fill: isCur ? "#1d1d1f" : "var(--ink)"}, g).textContent = s.n;
+    if (TASKS.some(t => inSprint(t, year, s.n))){
+      const [dx,dy] = pol(R_BAND_IN + 9, (a0 + a1) / 2);
+      el("circle", {cx:dx, cy:dy, r:3, fill: isCur ? "#1d1d1f" : "var(--muted)"}, g);
+    }
+    const nTasks = TASKS.filter(t => inSprint(t, year, s.n)).length;
+    tipOn(g, `<b>Спринт ${s.n}</b>${isCur ? " · текущий" : ""}<br>${fmt(s.start)} – ${fmt(s.end)}<br>${workdays(s.start, s.end)} рабочих дней · Q${s.q}${nTasks ? `<br>${nTasks} задач` : ""}<br><span style="color:var(--muted)">${EMBED ? "клик: открыть в Трекере" : "клик: задачи спринта"}</span>`);
+    g.onclick = () => { if (EMBED) return openTracker(`${year}-s${s.n}`); selection = {type:"sprint", n:s.n}; draw(); };
+    // major tick with date at sprint start
+    el("line", {x1:pol(R_BAND_IN,a0)[0], y1:pol(R_BAND_IN,a0)[1], x2:pol(R_DAY_OUT+6,a0)[0], y2:pol(R_DAY_OUT+6,a0)[1],
+      stroke:"var(--ink)", "stroke-width":1.6});
+    if (!quarters.some(Q => +Q.start === +s.start)){   // quarter-start dates are drawn beyond the Q marker instead
+      const [lx,ly] = pol(R_LABEL, a0);
+      el("text", {x:lx, y:ly, "text-anchor":"middle", "dominant-baseline":"middle", "font-size":11, fill:"var(--muted)"}).textContent = short(s.start);
+    }
+  });
+  // day ticks: red = day off by the production calendar
+  for (let i = 0; i < days; i++){
+    const d = addDays(y0, i), a = (i + 0.5) / days * 2 * Math.PI, off = isOff(d);
+    const [x1,y1] = pol(off ? R_OFF_IN : R_DAY_IN, a), [x2,y2] = pol(R_DAY_OUT, a);
+    el("line", {x1, y1, x2, y2, stroke: off ? "var(--off)" : "var(--muted)", "stroke-width": off ? 1.6 : 0.8, opacity: off ? 1 : .6});
+  }
+  // quarter points at quarter starts
+  quarters.forEach(Q => {
+    const a = ang(Q.start < y0 ? y0 : Q.start), q = Q.q;
+    const [x,y] = pol(R_Q, a), sel = !!selection && selection.type === "q" && selection.q === q;
+    const curQ = !!cur && cur.q === q;
+    el("line", {x1:pol(R_BAND_IN - 6, a)[0], y1:pol(R_BAND_IN - 6, a)[1], x2:pol(R_Q - 18, a)[0], y2:pol(R_Q - 18, a)[1],
+      stroke:"var(--ink)", "stroke-width":2.4});
+    const g = el("g", {class:"qdot", "data-key":`${year}-q${q}`});
+    el("circle", {cx:x, cy:y, r:20, fill: sel ? "var(--accent)" : "var(--panel)", stroke: curQ ? "var(--active)" : "var(--ink)", "stroke-width": curQ ? 4 : 2}, g);
+    el("text", {x, y, "text-anchor":"middle", "dominant-baseline":"central", "font-size":14, "font-weight":700,
+      fill: sel ? "var(--bg)" : "var(--ink)"}, g).textContent = "Q" + q;
+    g.onclick = () => { if (EMBED) return openTracker(`${year}-q${q}`); selection = {type:"q", q}; draw(); };
+    const Qd = quarters[q-1];
+    tipOn(g, `<b>Q${q} ${year}</b><br>${fmt(Qd.start)} – ${fmt(Qd.end)}<br>${workdays(Qd.start, Qd.end)} рабочих дней<br><span style="color:var(--muted)">клик: план квартала</span>`);
+    const [dx2, dy2] = pol(R_Q + 32 + 16 * Math.abs(Math.sin(a)), a);  // wider gap at 3 and 9 o'clock for horizontal text
+    el("text", {x:dx2, y:dy2, "text-anchor":"middle", "dominant-baseline":"middle", "font-size":12, "font-weight":600, fill:"var(--muted)"}).textContent = short(Q.start);
+  });
+  // today hand and center text
+  if (inYear){
+    const a = ang(today) + Math.PI / days;
+    el("line", {x1:0, y1:0, x2:pol(R_DAY_OUT, a)[0], y2:pol(R_DAY_OUT, a)[1], stroke:"var(--ink)", "stroke-width":2.2, "stroke-linecap":"round"});
+    el("circle", {cx:pol(R_DAY_OUT, a)[0], cy:pol(R_DAY_OUT, a)[1], r:5, fill:"var(--ink)", class:"hand-dot"});
+    el("circle", {cx:0, cy:0, r:6, fill:"var(--ink)"});
+  }
+  const lines = inYear && cur
+    ? [[`${year}`, 34, 700], [fmt(today), 17, 500],
+       [`Спринт ${cur.n}: ${fmt(cur.start)} – ${fmt(cur.end)}`, 14, 500],
+       [`Q${cur.q}: осталось ${workdays(addDays(today,1), quarters[cur.q-1].end)} раб. дн.`, 14, 400]]
+    : [[`${year}`, 34, 700], [`${sprints.length} спринтов`, 15, 400], [`${workdays(y0, D(`${year}-12-31`))} рабочих дней`, 15, 400]];
+  let yy = -((lines.length - 1) * 26) / 2 - (inYear ? 70 : 0);
+  lines.forEach(([t, fs, fw]) => { el("text", {x:0, y:yy, class:"ctext", "text-anchor":"middle", "dominant-baseline":"middle", "font-size":fs,
+    "font-weight":fw, fill: fs < 15 ? "var(--muted)" : "var(--ink)"}).textContent = t; yy += 26; });
+
+  if (selection) renderDetail(sprints, cur);
+}
+
+function inSprint(t, year, n){
+  const d = D(t.d), s = sprintsOf(year).find(x => x.n === n);
+  return !!s && d >= s.start && d <= s.end;
+}
+
+// ---------- detail panel ----------
+const detail = document.getElementById("dbody");
+function bindSView(){
+  detail.querySelectorAll("#sview button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.v === sView);
+    b.onclick = () => { sView = b.dataset.v; try { localStorage.setItem("sView", sView); } catch(e) {} draw(); };
+  });
+}
+const closePanel = () => { selection = null; draw(); };
+document.getElementById("close").onclick = closePanel;
+document.getElementById("tab").onclick = closePanel;
+addEventListener("keydown", e => { if (e.key === "Escape" && selection) closePanel(); });
+function renderDetail(sprints, cur){
+  if (selection.type === "sprint" && sView === "tracker" && trackerUrl(`${year}-s${selection.n}`)){
+    const s = sprints.find(x => x.n === selection.n), url = trackerUrl(`${year}-s${s.n}`);
+    const isCur = cur && cur.n === s.n;
+    detail.innerHTML = `<div class="qhead"><div><h2>Спринт ${s.n}${isCur ? " · текущий" : ""}</h2>
+        <div class="sub">${fmt(s.start)} – ${fmt(s.end)} · ${workdays(s.start, s.end)} рабочих дней из ${diff(s.start, s.end) + 1}</div></div>
+        <a class="btn" href="${trackerOpenUrl(url)}" target="_blank" rel="noopener">Открыть в Трекере</a>
+        <div class="seg" id="sview"><button data-v="tracker">Трекер</button><button data-v="cards">Карточки</button></div></div>
+      <iframe class="trk" src="${url}" title="Задачи спринта в Трекере"></iframe>
+      ${TRACKER.widgets[`${year}-s${s.n}`] ? "" : `<div class="foot">Для этого спринта отдельный виджет ещё не задан, показан общий виджет Трекера.</div>`}`;
+    bindSView();
+    return;
+  }
+  if (selection.type === "sprint"){
+    const s = sprints.find(x => x.n === selection.n);
+    const isCur = cur && cur.n === s.n, past = s.end < today;
+    const list = TASKS.filter(t => inSprint(t, year, s.n));
+    const lanes = ["Главная","Видео","Эксперименты","Общее"].filter(l => list.some(t => t.lane === l));
+    const doneN = list.filter(t => t.done).length;
+    detail.innerHTML = `<div class="qhead"><h2 style="flex:1">Спринт ${s.n}${isCur ? " · текущий" : ""}</h2>${TRACKER.default ? `<div class="seg" id="sview"><button data-v="tracker">Трекер</button><button data-v="cards">Карточки</button></div>` : ""}</div>
+      <div class="sub">${fmt(s.start)} – ${fmt(s.end)} · ${workdays(s.start, s.end)} рабочих дней из ${diff(s.start, s.end) + 1}
+      ${list.length ? ` · задач: ${list.length}, Done: ${doneN}` : ""}</div>` +
+      (list.length ? `<div class="lanes">${lanes.map(l => `<div class="lane"><h3>${l}</h3>${
+        list.filter(t => t.lane === l).map(t => {
+          const active = !t.done && isCur;
+          const cls = t.done ? "done" : active ? "active" : "";
+          const st = t.done ? `<span class="chip done">Done</span>` : active ? `<span class="chip active">в работе</span>`
+                   : past ? `<span class="chip">нет отметки</span>` : `<span class="chip">запланировано</span>`;
+          return `<div class="card ${cls}"><div class="t">${t.t}</div><div class="m">${st}${t.when ? `<span class="chip">${t.when}</span>` : ""}${
+            (t.who||[]).map(w => `<span class="chip">${w}</span>`).join("")}</div>${t.note ? `<div class="chip" style="margin-top:4px;display:inline-block">${t.note}</div>` : ""}</div>`;
+        }).join("")}</div>`).join("")}</div>`
+      : `<div class="empty">${isCur ? "На этот спринт задач на доске нет: последние спринтовые фреймы заканчиваются в ноябре." : "Задач на этот спринт на доске нет."}</div>`) +
+      `<div class="foot">Спринт задачи определяется по дате на стикере (срок или конец диапазона). Q1 начинается 1 января, остальные кварталы — с ближайшего понедельника; последний спринт квартала забирает лишние дни.</div>`;
+    bindSView();
+  } else {
+    const q = selection.q, key = `${year}-${q}`, Q = quartersOf(year)[q-1];
+    const qSpr = sprints.filter(s => s.q === q), plan = PLANS[key];
+    const tasksOf = n => { const out = []; (function w(x){ (x.c||[]).forEach(c => { if (c.s !== "group") out.push(c); w(c); }); })(n); return out; };
+    const all = plan ? tasksOf(plan) : [], doneAll = all.filter(t => t.s === "done").length;
+    const pct = (d, n) => n ? Math.round(100 * d / n) : 0;
+    const isCurQ = !!cur && cur.q === q;
+    const head = `<div class="qhead"><div><h2>Q${q} ${year}${isCurQ ? " · текущий" : ""}</h2>
+        <div class="sub">${fmt(Q.start)} – ${fmt(Q.end)} · ${workdays(Q.start, Q.end)} рабочих дней · спринты ${qSpr[0].n}–${qSpr[qSpr.length-1].n}</div></div>
+      ${plan ? `<div class="qprog"><div class="qbar"><i style="width:${pct(doneAll, all.length)}%"></i></div><span>${doneAll} из ${all.length} Done</span></div>
+      <div class="seg" id="qview"><button data-v="cols">Колонки</button><button data-v="tree">Дерево</button></div>` : ""}</div>`;
+    // sprint strip: segment width proportional to sprint length; click opens the sprint
+    const strip = `<div class="qstrip">${qSpr.map(s => {
+        const c = cur && cur.n === s.n, past = s.end < today, nT = TASKS.filter(t => inSprint(t, year, s.n)).length;
+        return `<button class="qsp${c ? " cur" : ""}${past ? " past" : ""}" data-n="${s.n}" style="flex:${diff(s.start, s.end) + 1}">
+          <b>${s.n}</b><span>${short(s.start)}–${short(s.end)}</span><i>${nT ? nT + " задач" : "нет задач"}</i></button>`; }).join("")}</div>`;
+    const item = n => {
+      const grp = n.s === "group";
+      const chips = [n.est && `<span class="chip">${n.est}</span>`, n.q && `<span class="chip">${n.q}</span>`,
+                     n.who && `<span class="chip">${n.who}</span>`].filter(Boolean).join("");
+      return `<li class="${grp ? "grp" : n.s}"><div class="row">${grp ? "" : `<span class="dot"></span>`}<span class="tt">${n.t}</span>${chips}</div>${
+        n.note ? `<div class="nt">${n.note}</div>` : ""}${n.c && n.c.length ? `<ul class="ol">${n.c.map(item).join("")}</ul>` : ""}</li>`;
+    };
+    const col = c => { const ts = tasksOf(c.node), d = ts.filter(t => t.s === "done").length;
+      return `<section class="qcol">${c.eyebrow ? `<div class="eyebrow">${c.eyebrow}</div>` : ""}
+        <h3>${c.node.t}${c.node.who ? `<span class="chip">${c.node.who}</span>` : ""}</h3>
+        <div class="qprog small"><div class="qbar"><i style="width:${pct(d, ts.length)}%"></i></div><span>${d}/${ts.length}</span></div>
+        <ul class="ol top">${(c.node.c||[]).map(item).join("")}</ul></section>`; };
+    let body;
+    if (!plan) body = `<div class="empty">План на этот квартал ещё не внесён.${key === "2026-2" ? " Дерево Q2 было на старой доске и в граф не переносилось." : ""}</div>`;
+    else if (qView === "tree") body = `<div class="treeBox"><div class="tw" id="tw"></div></div>`;
+    else {
+      // one column per workstream; a branch whose children are plain tasks becomes a single column
+      const cols = [];
+      (plan.c||[]).forEach(br => {
+        const kids = br.c || [], ws = kids.filter(k => k.s === "group");
+        if (ws.length && ws.length === kids.length) ws.forEach(w => cols.push({eyebrow: br.t, node: w}));
+        else cols.push({eyebrow: "", node: br});
+      });
+      body = `<div class="qcols">${cols.map(col).join("")}</div>`;
+    }
+    detail.innerHTML = head + strip + body;
+    detail.querySelectorAll(".qsp").forEach(b => b.onclick = () => { selection = {type:"sprint", n:+b.dataset.n}; draw(); });
+    detail.querySelectorAll("#qview button").forEach(b => {
+      b.setAttribute("aria-pressed", b.dataset.v === qView);
+      b.onclick = () => { qView = b.dataset.v; try { localStorage.setItem("qView", qView); } catch(e) {} draw(); };
+    });
+    if (plan && qView === "tree") drawTree(plan);
+  }
+}
+
+// ---------- quarter tree (same shape as on the board, collapsible) ----------
+const W = 190, H = 62, GX = 56, GY = 12;
+function drawTree(root){
+  if (!root._prep){ (function prep(n, d){ n.depth = d; n.open = d < 3; (n.c||[]).forEach(c => prep(c, d+1)); })(root, 0); root._prep = true; }
+  const tw = document.getElementById("tw");
+  let cursor = 8; const vis = [];
+  (function place(n, parent){
+    n.parent = parent; vis.push(n); n.x = 8 + n.depth * (W + GX);
+    const kids = n.open ? (n.c||[]) : [];
+    if (!kids.length){ n.y = cursor; cursor += H + GY; return; }
+    kids.forEach(k => place(k, n));
+    n.y = (kids[0].y + kids[kids.length-1].y) / 2;
+  })(root, null);
+  let maxX = 0, maxY = 0, paths = "", html = "";
+  vis.forEach((n, i) => {
+    maxX = Math.max(maxX, n.x + W + 20); maxY = Math.max(maxY, n.y + H + 8);
+    if (n.parent){ const p = n.parent, x1 = p.x + W, y1 = p.y + H/2, x2 = n.x, y2 = n.y + H/2, mx = (x1+x2)/2;
+      paths += `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`; }
+    const chips = [];
+    if (n.s === "done") chips.push(`<span class="chip done">Done</span>`);
+    if (n.est) chips.push(`<span class="chip">${n.est}</span>`);
+    if (n.q) chips.push(`<span class="chip">${n.q}</span>`);
+    if (n.who) chips.push(`<span class="chip">${n.who}</span>`);
+    html += `<div class="node ${n.s}" style="left:${n.x}px;top:${n.y}px" ${n.note ? `title="${n.note}"` : ""} data-i="${i}">
+      <div class="tt">${n.t}${n.note ? " ⓘ" : ""}</div><div class="m">${chips.join("")}</div>
+      ${n.c && n.c.length ? `<div class="tog" data-i="${i}">${n.open ? "−" : "+" + n.c.length}</div>` : ""}</div>`;
+  });
+  tw.style.width = maxX + "px"; tw.style.height = maxY + "px";
+  tw.innerHTML = `<svg width="${maxX}" height="${maxY}">${paths}</svg>` + html;
+  if (!root._scrolled){ tw.parentElement.scrollTop = Math.max(0, root.y - 120); root._scrolled = true; }
+  tw.querySelectorAll(".tog").forEach(t => t.onclick = () => { const n = vis[+t.dataset.i]; n.open = !n.open; drawTree(root); });
+  tw.querySelectorAll(".node[title]").forEach(e => e.onclick = ev => { if (ev.target.classList.contains("tog")) return; alertBox(e.getAttribute("title")); });
+}
+function alertBox(text){
+  let b = document.getElementById("noteBox");
+  if (!b){ b = document.createElement("div"); b.id = "noteBox";
+    b.style.cssText = "position:fixed;left:16px;right:16px;bottom:16px;max-width:420px;margin:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.2);font-size:13px;z-index:9";
+    b.onclick = () => b.remove(); document.body.appendChild(b); }
+  b.textContent = text;
+}
+
+document.getElementById("theme").onclick = () => {
+  const r = document.documentElement, dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = (r.dataset.theme || (dark ? "dark" : "light")) === "dark" ? "light" : "dark";
+};
+draw();
+
+// Export mode (?export=svg&theme=dark): a static, script-free SVG for a Wiki/Tracker HTML block.
+// CSS variables are resolved to concrete colors; sprint and quarter groups become links to Tracker.
+if (params.get("export") === "svg"){
+  document.documentElement.dataset.theme = params.get("theme") === "light" ? "light" : "dark";
+  selection = null; draw();
+  const cs = getComputedStyle(document.documentElement);
+  const fix = v => v.replace(/var\((--[a-z0-9]+)\)/g, (_, n) => cs.getPropertyValue(n).trim());
+  const out = svg.cloneNode(true);
+  out.querySelectorAll("*").forEach(e => {
+    for (const a of [...e.attributes]) if (a.value.includes("var(")) e.setAttribute(a.name, fix(a.value));
+    if (e.classList && e.classList.contains("ctext")){
+      e.setAttribute("stroke", cs.getPropertyValue("--bg").trim()); e.setAttribute("stroke-width", "6");
+      e.setAttribute("paint-order", "stroke"); e.setAttribute("stroke-linejoin", "round");
+    }
+    e.removeAttribute("class");
+  });
+  out.querySelectorAll("g[data-key]").forEach(g => {
+    const url = linkFor(g.getAttribute("data-key"));
+    g.removeAttribute("data-key");
+    if (!url) return;
+    const a = document.createElementNS("http://www.w3.org/2000/svg", "a");
+    a.setAttribute("href", url); a.setAttribute("target", "_blank");
+    g.parentNode.insertBefore(a, g); a.appendChild(g);
+  });
+  ["id", "role", "aria-label"].forEach(n => out.removeAttribute(n));
+  out.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  out.setAttribute("width", "100%");
+  out.setAttribute("style", "max-width:760px;display:block;margin:0 auto");
+  out.setAttribute("font-family", "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif");
+  const ta = document.createElement("textarea"); ta.id = "export-out"; ta.textContent = out.outerHTML;  // textContent, so --dump-dom serializes it
+  document.body.appendChild(ta);
+}
+</script>
+</body>
+</html>
