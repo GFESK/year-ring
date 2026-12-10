@@ -8,19 +8,19 @@
 :root{
   --bg:#f6f5f2; --panel:#ffffff; --ink:#1d1d1f; --muted:#6b6b70; --line:#d4d2cc; --soft:#efede8;
   --done:#2f9e6b; --active:#f2c230; --activebg:#fff3c4; --off:#d64545; --open:#8a8780; --accent:#1d1d1f;
-  --band1:#ebe9e3; --band2:#e2dfd8;
+  --band1:#ebe9e3; --band2:#e2dfd8; --qcur:#fbe9a8; --qfut:#ffffff; --hatch:#c9c6bf;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --bg:#151517; --panel:#1f1f22; --ink:#ececee; --muted:#9a9aa1; --line:#3a3a40; --soft:#2a2a2f;
     --done:#4cc38a; --active:#f5c842; --activebg:#4a3f14; --off:#ff6b6b; --open:#8d8b85; --accent:#ececee;
-    --band1:#26262b; --band2:#2e2e34;
+    --band1:#26262b; --band2:#2e2e34; --qcur:#4a3f14; --qfut:#1b1b1e; --hatch:#3a3a40;
   }
 }
 :root[data-theme="dark"]{
   --bg:#151517; --panel:#1f1f22; --ink:#ececee; --muted:#9a9aa1; --line:#3a3a40; --soft:#2a2a2f;
   --done:#4cc38a; --active:#f5c842; --activebg:#4a3f14; --off:#ff6b6b; --open:#8d8b85; --accent:#ececee;
-  --band1:#26262b; --band2:#2e2e34;
+  --band1:#26262b; --band2:#2e2e34; --qcur:#4a3f14; --qfut:#1b1b1e; --hatch:#3a3a40;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);
@@ -100,6 +100,19 @@ svg#ring{width:min(100%, calc(100vh - 90px));height:auto;max-height:100%;display
 .embed header{display:none}
 .embed #stage{height:100vh;padding:8px}
 .embed svg#ring{width:min(100%, calc(100vh - 16px))}
+/* floating controls: zoom, fit, fullscreen; year and direction in embed mode */
+#ctl{position:fixed;right:14px;bottom:14px;z-index:4;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#ctl .grp{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#ctl button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:6px 10px;cursor:pointer;min-width:32px}
+#ctl button:hover{background:var(--soft)}
+#ctl button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+#ctl .emb-only{display:none}
+.embed .legend .ldone{display:none}
+.embed .legend{max-width:calc(100% - 520px)}
+.embed #ctl .emb-only{display:inline-flex}
+body.open #ctl{display:none}
+svg#ring{touch-action:none;cursor:grab}
+svg#ring.dragging{cursor:grabbing}
 /* tracker widget */
 iframe.trk{width:100%;height:calc(100vh - 190px);border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
 a.btn{text-decoration:none;align-self:center}
@@ -163,13 +176,21 @@ a.btn{text-decoration:none;align-self:center}
     <svg id="ring" viewBox="-462 -462 924 924" role="img" aria-label="Годовое кольцо"></svg>
     <div class="legend">
       <span><i style="background:var(--active)"></i>текущий спринт / в работе</span>
+      <span><i style="background:var(--qcur)"></i>текущий квартал</span>
+      <span><i style="background:repeating-linear-gradient(45deg,var(--band2) 0 3px,var(--hatch) 3px 6px)"></i>прошедший квартал</span>
       <span><i style="background:var(--off)"></i>выходной или праздник</span>
-      <span><i style="background:var(--done)"></i>Done</span>
+      <span class="ldone"><i style="background:var(--done)"></i>Done</span>
       <span class="hint">нажмите на спринт или на Q</span>
     </div>
 </main>
 <button id="tab" aria-label="Вернуть кольцо"><span class="arr">&rsaquo;</span><span class="lbl">Кольцо</span></button>
 <div id="tip"></div>
+<div id="ctl">
+  <span class="grp emb-only"><button data-year="2026">2026</button><button data-year="2027">2027</button></span>
+  <span class="grp emb-only"><button data-dir="1" title="По часовой">по час.</button><button data-dir="-1" title="Против часовой">против</button></span>
+  <span class="grp"><button id="zout" title="Отдалить">&minus;</button><button id="zfit" title="Вписать">вписать</button><button id="zin" title="Приблизить">+</button></span>
+  <span class="grp"><button id="fs" title="На весь экран">&#x26F6;</button></span>
+</div>
 <section id="detail"><button id="close" aria-label="Закрыть">&times;</button><div id="dbody"></div></section>
 
 <script>window.RING_EMBED = true;</script>
@@ -240,10 +261,12 @@ function sprintsOf(year){
   const out = []; let n = 1;
   quartersOf(year).forEach(Q => {
     let from = Q.start;
-    if (Q.q === 1 && (from.getDay() + 6) % 7 !== 0){   // Jan 1 is not a Monday: first sprint runs up to the Monday grid
-      const grid = addDays(nearestMonday(from), SPRINT_DAYS);
-      out.push({n: n++, q: 1, start: from, end: addDays(grid, -1)});
-      from = grid;
+    if (Q.q === 1){
+      // The sprint grid starts on the first Monday (on/after Jan 1) whose week has working days.
+      // Everything before it is the inactive New Year block. Decided by the user on 2026-12-10.
+      let m = nearestMonday(from); if (m < from) m = addDays(m, 7);
+      while (workdays(m, addDays(m, 4)) === 0) m = addDays(m, 7);
+      if (m > from){ out.push({n: n++, q: 1, start: from, end: addDays(m, -1), forceOff: true}); from = m; }
     }
     const k = Math.max(1, Math.floor((diff(from, Q.end) + 1) / SPRINT_DAYS));
     for (let j = 0; j < k; j++){
@@ -254,7 +277,7 @@ function sprintsOf(year){
   // A segment without a single working day (e.g. New Year holidays) is inactive: grey, unnumbered, not clickable.
   // Numbering then counts active sprints only. Decided by the user on 2026-12-10.
   let num = 1;
-  out.forEach(s => { s.inactive = workdays(s.start, s.end) === 0; s.n = s.inactive ? 0 : num++; });
+  out.forEach(s => { s.inactive = !!s.forceOff || workdays(s.start, s.end) === 0; s.n = s.inactive ? 0 : num++; });
   return out;
 }
 const workdays = (a,b) => { let n = 0; for (let d = a; d <= b; d = addDays(d,1)) if (!isOff(d)) n++; return n; };
@@ -315,12 +338,14 @@ const el = (tag, attrs, parent) => { const e = document.createElementNS("http://
 
 function draw(){
   [...yearsEl.children].forEach(b => b.setAttribute("aria-pressed", +b.textContent === year));
-  svg.innerHTML = "";
+  svg.innerHTML = `<defs><pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="9" height="9" fill="var(--band2)"/><line x1="0" y1="0" x2="0" y2="9" stroke="var(--hatch)" stroke-width="4"/></pattern></defs>`;
   const y0 = D(`${year}-01-01`), days = diff(y0, D(`${year+1}-01-01`));
   const ang = d => diff(y0, d) / days * 2 * Math.PI;
   const inYear = today.getFullYear() === year;
   const sprints = sprintsOf(year), quarters = quartersOf(year);
   const cur = sprints.find(s => !s.inactive && today >= s.start && today <= s.end) || null;
+  const qState = q => { const Q = quartersOf(year)[q-1]; return Q.end < today ? "past" : Q.start > today ? "future" : "cur"; };
   const curOff = sprints.find(s => s.inactive && today >= s.start && today <= s.end) || null;
   const yEnd = D(`${year}-12-31`);
   [...dirEl.children].forEach(b => b.setAttribute("aria-pressed", +b.dataset.d === dir));
@@ -346,8 +371,10 @@ function draw(){
     }
     const g = el("g", {class:"sprint", "data-key":`${year}-s${s.n}`});
     const isCur = cur && cur.n === s.n, isSel = !!selection && selection.type === "sprint" && selection.n === s.n;
-    el("path", {d: arc(R_BAND_IN, R_BAND_OUT, a0, a1), fill: isCur ? "var(--active)" : (i % 2 ? "var(--band2)" : "var(--band1)"),
-      stroke: isSel ? "var(--accent)" : "none", "stroke-width": isSel ? 3 : 0}, g);
+    const qs = qState(s.q);   // past: grey stripes, current: pale yellow, future: white
+    el("path", {d: arc(R_BAND_IN, R_BAND_OUT, a0, a1),
+      fill: isCur ? "var(--active)" : qs === "past" ? "url(#hatch)" : qs === "cur" ? "var(--qcur)" : "var(--qfut)",
+      stroke: isSel ? "var(--accent)" : "var(--line)", "stroke-width": isSel ? 3 : 1}, g);
     const [x,y] = pol((R_BAND_IN + R_BAND_OUT) / 2, (a0 + a1) / 2);
     el("text", {x, y, "text-anchor":"middle", "dominant-baseline":"middle", "font-size":15, "font-weight":isCur ? 700 : 500,
       fill: isCur ? "#1d1d1f" : "var(--ink)"}, g).textContent = s.n;
@@ -380,7 +407,9 @@ function draw(){
     el("line", {x1:pol(R_BAND_IN - 6, a)[0], y1:pol(R_BAND_IN - 6, a)[1], x2:pol(R_Q - 18, a)[0], y2:pol(R_Q - 18, a)[1],
       stroke:"var(--ink)", "stroke-width":2.4});
     const g = el("g", {class:"qdot", "data-key":`${year}-q${q}`});
-    el("circle", {cx:x, cy:y, r:20, fill: sel ? "var(--accent)" : "var(--panel)", stroke: curQ ? "var(--active)" : "var(--ink)", "stroke-width": curQ ? 4 : 2}, g);
+    const qst = qState(q);
+    el("circle", {cx:x, cy:y, r:20, fill: sel ? "var(--accent)" : qst === "past" ? "url(#hatch)" : qst === "cur" ? "var(--qcur)" : "var(--panel)",
+      stroke: curQ ? "var(--active)" : qst === "past" ? "var(--muted)" : "var(--ink)", "stroke-width": curQ ? 4 : 2}, g);
     el("text", {x, y, "text-anchor":"middle", "dominant-baseline":"central", "font-size":14, "font-weight":700,
       fill: sel ? "var(--bg)" : "var(--ink)"}, g).textContent = "Q" + q;
     g.onclick = () => { if (EMBED) return openTracker(`${year}-q${q}`); selection = {type:"q", q}; draw(); };
@@ -558,6 +587,53 @@ document.getElementById("theme").onclick = () => {
   r.dataset.theme = (r.dataset.theme || (dark ? "dark" : "light")) === "dark" ? "light" : "dark";
 };
 draw();
+
+// ---------- pan & zoom inside the page (works inside a Holst iframe, where the board's own zoom cannot reach) ----------
+const VB0 = {x:-462, y:-462, w:924, h:924};
+let vb = {...VB0};
+const applyVB = () => svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+function zoomAt(f, cx, cy){
+  const r = svg.getBoundingClientRect();
+  const px = vb.x + (cx - r.left) / r.width * vb.w, py = vb.y + (cy - r.top) / r.height * vb.h;
+  const nw = Math.min(VB0.w * 1.6, Math.max(VB0.w / 10, vb.w / f)), k = nw / vb.w;
+  vb = {x: px - (px - vb.x) * k, y: py - (py - vb.y) * k, w: nw, h: nw}; applyVB();
+}
+const centerZoom = f => { const r = svg.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); };
+svg.addEventListener("wheel", e => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);   // pinch or ctrl+wheel: zoom
+  else { const r = svg.getBoundingClientRect(); vb.x += e.deltaX * vb.w / r.width; vb.y += e.deltaY * vb.h / r.height; applyVB(); }  // scroll: pan
+}, {passive: false});
+const pts = new Map(); let dragged = false, pinch = null;
+svg.addEventListener("pointerdown", e => { pts.set(e.pointerId, {x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY}); dragged = false; });
+svg.addEventListener("pointermove", e => {
+  const p = pts.get(e.pointerId); if (!p) return;
+  if (pts.size === 1){
+    if (!dragged && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 5){ dragged = true; svg.setPointerCapture(e.pointerId); svg.classList.add("dragging"); }
+    if (dragged){ const r = svg.getBoundingClientRect(); vb.x -= (e.clientX - p.x) * vb.w / r.width; vb.y -= (e.clientY - p.y) * vb.h / r.height; applyVB(); }
+  } else if (pts.size === 2){
+    dragged = true; const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch = d;
+  }
+  p.x = e.clientX; p.y = e.clientY;
+});
+const endPtr = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; svg.classList.remove("dragging"); };
+svg.addEventListener("pointerup", endPtr); svg.addEventListener("pointercancel", endPtr);
+svg.addEventListener("click", e => { if (dragged){ e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);  // a drag is not a click
+document.getElementById("zin").onclick = () => centerZoom(1.3);
+document.getElementById("zout").onclick = () => centerZoom(1 / 1.3);
+document.getElementById("zfit").onclick = () => { vb = {...VB0}; applyVB(); };
+const fsBtn = document.getElementById("fs");
+if (!document.fullscreenEnabled) fsBtn.parentNode.style.display = "none";
+fsBtn.onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+document.querySelectorAll("#ctl [data-year]").forEach(b => b.onclick = () => { year = +b.dataset.year; selection = null; draw(); syncCtl(); });
+document.querySelectorAll("#ctl [data-dir]").forEach(b => b.onclick = () => {
+  dir = +b.dataset.dir; try { localStorage.setItem("ringDir", String(dir)); } catch(e) {} draw(); syncCtl(); });
+function syncCtl(){
+  document.querySelectorAll("#ctl [data-year]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.year === year));
+  document.querySelectorAll("#ctl [data-dir]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.dir === dir));
+}
+syncCtl();
 
 // Export mode (?export=svg&theme=dark): a static, script-free SVG for a Wiki/Tracker HTML block.
 // CSS variables are resolved to concrete colors; sprint and quarter groups become links to Tracker.
