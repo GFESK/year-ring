@@ -62,9 +62,10 @@ body.open #tab{display:flex}
   #detail{top:auto;left:0;width:auto;height:92vh;transform:translateY(100%);border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
   .legend{position:static}
   #stage{flex-direction:column;height:auto;min-height:calc(100vh - 56px)}
+  svg#ring{height:min(100vw, 80vh)}
 }
 .ctext{paint-order:stroke;stroke:var(--panel);stroke-width:6px;stroke-linejoin:round}
-svg#ring{width:min(100%, calc(100vh - 90px));height:auto;max-height:100%;display:block;user-select:none}
+svg#ring{width:100%;height:100%;display:block;user-select:none}  /* drawing area = whole stage, so panning never clips the ring */
 /* hover: a sprint sector lifts outward from the ring center, a quarter marker grows */
 .sprint{cursor:pointer;transform-box:view-box;transform-origin:0 0;transition:transform .22s cubic-bezier(.2,.8,.2,1),filter .22s}
 .sprint:hover{transform:scale(1.045);filter:drop-shadow(0 4px 10px rgba(0,0,0,.25)) brightness(1.06)}
@@ -99,7 +100,7 @@ svg#ring{width:min(100%, calc(100vh - 90px));height:auto;max-height:100%;display
 .embed #tab,.embed #detail,.embed .hint{display:none!important}
 .embed header{display:none}
 .embed #stage{height:100vh;padding:8px}
-.embed svg#ring{width:min(100%, calc(100vh - 16px))}
+.embed svg#ring{width:100%;height:100%}
 /* floating controls: zoom, fit, fullscreen; year and direction in embed mode */
 #ctl{position:fixed;right:14px;bottom:14px;z-index:4;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 #ctl .grp{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.12)}
@@ -592,17 +593,19 @@ draw();
 const VB0 = {x:-462, y:-462, w:924, h:924};
 let vb = {...VB0};
 const applyVB = () => svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+// screen <-> ring coordinates through the real transform (the drawing area is not square)
+const toSvg = (cx, cy) => { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+const pxPerUnit = () => svg.getScreenCTM().a;
 function zoomAt(f, cx, cy){
-  const r = svg.getBoundingClientRect();
-  const px = vb.x + (cx - r.left) / r.width * vb.w, py = vb.y + (cy - r.top) / r.height * vb.h;
+  const pt = toSvg(cx, cy);
   const nw = Math.min(VB0.w * 1.6, Math.max(VB0.w / 10, vb.w / f)), k = nw / vb.w;
-  vb = {x: px - (px - vb.x) * k, y: py - (py - vb.y) * k, w: nw, h: nw}; applyVB();
+  vb = {x: pt.x - (pt.x - vb.x) * k, y: pt.y - (pt.y - vb.y) * k, w: nw, h: nw}; applyVB();
 }
 const centerZoom = f => { const r = svg.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); };
 svg.addEventListener("wheel", e => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);   // pinch or ctrl+wheel: zoom
-  else { const r = svg.getBoundingClientRect(); vb.x += e.deltaX * vb.w / r.width; vb.y += e.deltaY * vb.h / r.height; applyVB(); }  // scroll: pan
+  else { const u = pxPerUnit(); vb.x += e.deltaX / u; vb.y += e.deltaY / u; applyVB(); }  // scroll: pan
 }, {passive: false});
 const pts = new Map(); let dragged = false, pinch = null;
 svg.addEventListener("pointerdown", e => { pts.set(e.pointerId, {x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY}); dragged = false; });
@@ -610,7 +613,7 @@ svg.addEventListener("pointermove", e => {
   const p = pts.get(e.pointerId); if (!p) return;
   if (pts.size === 1){
     if (!dragged && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 5){ dragged = true; svg.setPointerCapture(e.pointerId); svg.classList.add("dragging"); }
-    if (dragged){ const r = svg.getBoundingClientRect(); vb.x -= (e.clientX - p.x) * vb.w / r.width; vb.y -= (e.clientY - p.y) * vb.h / r.height; applyVB(); }
+    if (dragged){ const u = pxPerUnit(); vb.x -= (e.clientX - p.x) / u; vb.y -= (e.clientY - p.y) / u; applyVB(); }
   } else if (pts.size === 2){
     dragged = true; const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
     if (pinch) zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch = d;
