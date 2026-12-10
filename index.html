@@ -251,6 +251,10 @@ function sprintsOf(year){
       out.push({n: n++, q: Q.q, start: st, end: j === k - 1 ? Q.end : addDays(st, SPRINT_DAYS - 1)});
     }
   });
+  // A segment without a single working day (e.g. New Year holidays) is inactive: grey, unnumbered, not clickable.
+  // Numbering then counts active sprints only. Decided by the user on 2026-12-10.
+  let num = 1;
+  out.forEach(s => { s.inactive = workdays(s.start, s.end) === 0; s.n = s.inactive ? 0 : num++; });
   return out;
 }
 const workdays = (a,b) => { let n = 0; for (let d = a; d <= b; d = addDays(d,1)) if (!isOff(d)) n++; return n; };
@@ -316,7 +320,8 @@ function draw(){
   const ang = d => diff(y0, d) / days * 2 * Math.PI;
   const inYear = today.getFullYear() === year;
   const sprints = sprintsOf(year), quarters = quartersOf(year);
-  const cur = sprints.find(s => today >= s.start && today <= s.end) || null;
+  const cur = sprints.find(s => !s.inactive && today >= s.start && today <= s.end) || null;
+  const curOff = sprints.find(s => s.inactive && today >= s.start && today <= s.end) || null;
   const yEnd = D(`${year}-12-31`);
   [...dirEl.children].forEach(b => b.setAttribute("aria-pressed", +b.dataset.d === dir));
   document.body.classList.toggle("open", !!selection);
@@ -330,6 +335,15 @@ function draw(){
   // sprint band (pre-year part of the last sprint is clipped to the year)
   sprints.forEach((s, i) => {
     const a0 = ang(s.start < y0 ? y0 : s.start), a1 = ang(addDays(s.end > yEnd ? yEnd : s.end, 1));
+    if (s.inactive){
+      const gi = el("g", {class:"sprint-off"});
+      el("path", {d: arc(R_BAND_IN, R_BAND_OUT, a0, a1), fill: "var(--soft)", stroke: "var(--line)", "stroke-dasharray": "4 4"}, gi);
+      const [ix, iy] = pol((R_BAND_IN + R_BAND_OUT) / 2, (a0 + a1) / 2);
+      el("text", {x: ix, y: iy, "text-anchor":"middle", "dominant-baseline":"middle", "font-size": 11, fill: "var(--muted)"}, gi).textContent = "праздн.";
+      tipOn(gi, `<b>Нерабочий период</b><br>${fmt(s.start)} – ${fmt(s.end)}<br>праздники и выходные, спринта нет`);
+      el("line", {x1:pol(R_BAND_IN,a0)[0], y1:pol(R_BAND_IN,a0)[1], x2:pol(R_DAY_OUT+6,a0)[0], y2:pol(R_DAY_OUT+6,a0)[1], stroke:"var(--ink)", "stroke-width":1.6});
+      return;
+    }
     const g = el("g", {class:"sprint", "data-key":`${year}-s${s.n}`});
     const isCur = cur && cur.n === s.n, isSel = !!selection && selection.type === "sprint" && selection.n === s.n;
     el("path", {d: arc(R_BAND_IN, R_BAND_OUT, a0, a1), fill: isCur ? "var(--active)" : (i % 2 ? "var(--band2)" : "var(--band1)"),
@@ -386,7 +400,9 @@ function draw(){
     ? [[`${year}`, 34, 700], [fmt(today), 17, 500],
        [`Спринт ${cur.n}: ${fmt(cur.start)} – ${fmt(cur.end)}`, 14, 500],
        [`Q${cur.q}: осталось ${workdays(addDays(today,1), quarters[cur.q-1].end)} раб. дн.`, 14, 400]]
-    : [[`${year}`, 34, 700], [`${sprints.length} спринтов`, 15, 400], [`${workdays(y0, D(`${year}-12-31`))} рабочих дней`, 15, 400]];
+    : inYear && curOff
+    ? [[`${year}`, 34, 700], [fmt(today), 17, 500], [`Нерабочий период до ${fmt(curOff.end)}`, 14, 500]]
+    : [[`${year}`, 34, 700], [`${sprints.filter(s => !s.inactive).length} спринтов`, 15, 400], [`${workdays(y0, D(`${year}-12-31`))} рабочих дней`, 15, 400]];
   let yy = -((lines.length - 1) * 26) / 2 - (inYear ? 70 : 0);
   lines.forEach(([t, fs, fw]) => { el("text", {x:0, y:yy, class:"ctext", "text-anchor":"middle", "dominant-baseline":"middle", "font-size":fs,
     "font-weight":fw, fill: fs < 15 ? "var(--muted)" : "var(--ink)"}).textContent = t; yy += 26; });
@@ -447,7 +463,7 @@ function renderDetail(sprints, cur){
     bindSView();
   } else {
     const q = selection.q, key = `${year}-${q}`, Q = quartersOf(year)[q-1];
-    const qSpr = sprints.filter(s => s.q === q), plan = PLANS[key];
+    const qSpr = sprints.filter(s => s.q === q && !s.inactive), plan = PLANS[key];
     const tasksOf = n => { const out = []; (function w(x){ (x.c||[]).forEach(c => { if (c.s !== "group") out.push(c); w(c); }); })(n); return out; };
     const all = plan ? tasksOf(plan) : [], doneAll = all.filter(t => t.s === "done").length;
     const pct = (d, n) => n ? Math.round(100 * d / n) : 0;
