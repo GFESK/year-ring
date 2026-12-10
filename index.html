@@ -295,6 +295,8 @@ if (EMBED) document.documentElement.classList.add("embed");
 function openTracker(key){
   const url = linkFor(key);
   if (!url) return;
+  // In fullscreen the frame covers the whole board, so the jump to the target would happen underneath it
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (params.get("target") === "top"){ try { window.top.location.href = url; return; } catch(e) {} }
   window.open(url, "_blank", "noopener");
 }
