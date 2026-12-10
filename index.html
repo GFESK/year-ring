@@ -295,10 +295,18 @@ if (EMBED) document.documentElement.classList.add("embed");
 function openTracker(key){
   const url = linkFor(key);
   if (!url) return;
-  // In fullscreen the frame covers the whole board, so the jump to the target would happen underneath it
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  if (params.get("target") === "top"){ try { window.top.location.href = url; return; } catch(e) {} }
-  window.open(url, "_blank", "noopener");
+  const go = () => {
+    if (params.get("target") === "top"){ try { window.top.location.href = url; return; } catch(e) {} }
+    window.open(url, "_blank", "noopener");
+  };
+  if (!document.fullscreenElement) return go();
+  // In fullscreen the frame covers the whole board. Leave fullscreen first and follow the link only after
+  // the window has finished its transition; doing both at once froze the Holst desktop app (user report 2026-12-10).
+  let done = false;
+  const after = () => { if (done) return; done = true; document.removeEventListener("fullscreenchange", after); setTimeout(go, 400); };
+  document.addEventListener("fullscreenchange", after);
+  setTimeout(after, 1500);
+  document.exitFullscreen().catch(after);
 }
 if (params.get("today")) today = D(params.get("today"));
 if (CAL[today.getFullYear()]) year = today.getFullYear();
